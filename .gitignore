@@ -1,20 +1,7 @@
-
-# Environment variables and secrets
 .env
 .env.*
 !.env.example
-
-# Dependencies
-node_modules/
-venv/
-__pycache__/
-
-# Python cache
-*.pyc
-
-# Editor settings
+*.log
 .vscode/
-
-# Operating system files
 .DS_Store
 Thumbs.db

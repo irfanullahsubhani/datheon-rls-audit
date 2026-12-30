@@ -1,11 +1,26 @@
-POSTGRESQL RLS SECURITY AUDIT
+POSTGRESQL ROW LEVEL SECURITY (RLS) AUDIT
+Project: Datheon RLS Audit
 Date: 2026-12-30
 
-Test Results:
-- Profiles: REVIEW (User A can see 1 row)
-- Applications: PASS (No unauthorized rows visible)
-- Payments: PASS (No unauthorized rows visible)
+SCOPE
+Cross-user SELECT isolation checks using authenticated Supabase REST API sessions.
+User A attempted to read records owned by User B.
 
-Note:
-Profiles result requires ownership verification.
-This is a preliminary audit, not a final security conclusion.
+RESULTS
+- profiles: PASS — 0 unauthorized rows returned
+- applications: PASS — 0 unauthorized rows returned
+- payments: PASS — 0 unauthorized rows returned
+
+CONFIGURATION REVIEW
+- RLS was enabled on profiles, applications, and payments.
+- SELECT policies used auth.uid() matched against the row owner.
+- INSERT/UPDATE policies were also configured for the relevant tables.
+
+LIMITATIONS
+These results document the cross-user SELECT checks performed in this project.
+They do not establish that every database operation or application path is secure.
+INSERT/UPDATE/DELETE, RPC functions, Storage policies, privileged keys, and other
+attack surfaces require separate testing.
+
+CONCLUSION
+The tested cross-user SELECT requests did not expose User B's records to User A.

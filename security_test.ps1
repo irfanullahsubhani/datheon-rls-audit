@@ -1,53 +1,64 @@
-
-# PostgreSQL RLS Security Audit
-# Supabase REST API - Windows PowerShell
+# PostgreSQL RLS Security Audit - Supabase REST API
+$ErrorActionPreference = "Stop"
 
 Write-Host "`n=== SUPABASE RLS SECURITY AUDIT ===" -ForegroundColor Cyan
 
-# Configuration
 $SUPABASE_URL = $env:SUPABASE_URL
 $KEY = $env:SUPABASE_KEY
 $TOKEN_A = $env:USER_A_TOKEN
 $TOKEN_B = $env:USER_B_TOKEN
 
-# Validate configuration
-if (!$SUPABASE_URL -or !$KEY -or !$TOKEN_A -or !$TOKEN_B) {
-    Write-Host "ERROR: Required environment variables are missing." -ForegroundColor Red
+if ([string]::IsNullOrWhiteSpace($SUPABASE_URL) -or
+    [string]::IsNullOrWhiteSpace($KEY) -or
+    [string]::IsNullOrWhiteSpace($TOKEN_A) -or
+    [string]::IsNullOrWhiteSpace($TOKEN_B)) {
+    Write-Host "ERROR: Set SUPABASE_URL, SUPABASE_KEY, USER_A_TOKEN and USER_B_TOKEN first." -ForegroundColor Red
     exit 1
 }
 
-$HEADERS_A = @{
-    apikey = $KEY
-    Authorization = "Bearer $TOKEN_A"
-}
+$headersA = @{ apikey = $KEY; Authorization = "Bearer $TOKEN_A" }
+$headersB = @{ apikey = $KEY; Authorization = "Bearer $TOKEN_B" }
 
-$HEADERS_B = @{
-    apikey = $KEY
-    Authorization = "Bearer $TOKEN_B"
-}
+try {
+    $profileB = @(Invoke-RestMethod -Uri "$SUPABASE_URL/rest/v1/profiles?select=id" -Headers $headersB -Method Get)
+    if ($profileB.Count -lt 1) { throw "User B profile not found or not readable." }
+    $userBId = [string]$profileB[0].id
 
-# Test cross-user access
-$TABLES = @("profiles", "applications", "payments")
+    $tests = @(
+        @{ Table = "profiles"; Filter = "id=eq.$userBId" },
+        @{ Table = "applications"; Filter = "user_id=eq.$userBId" },
+        @{ Table = "payments"; Filter = "user_id=eq.$userBId" }
+    )
 
-foreach ($TABLE in $TABLES) {
-    Write-Host "`nTesting table: $TABLE" -ForegroundColor Yellow
-
-    try {
-        $RESULT = Invoke-RestMethod `
-            -Uri "$SUPABASE_URL/rest/v1/$($TABLE)?select=*" `
-            -Method GET `
-            -Headers $HEADERS_A
-
-        if ($RESULT.Count -eq 0) {
-            Write-Host "PASS: No unauthorized rows visible to User A" -ForegroundColor Green
-        }
-        else {
-            Write-Host "REVIEW: User A can see $($RESULT.Count) row(s)." -ForegroundColor Yellow
+    $failed = 0
+    foreach ($test in $tests) {
+        $uri = "$SUPABASE_URL/rest/v1/$($test.Table)?$($test.Filter)&select=*"
+        try {
+            $rows = @(Invoke-RestMethod -Uri $uri -Method Get -Headers $headersA)
+            if ($rows.Count -eq 0) {
+                Write-Host "PASS: $($test.Table) - no User B rows exposed to User A" -ForegroundColor Green
+            } else {
+                Write-Host "FAIL: $($test.Table) - $($rows.Count) User B row(s) exposed to User A" -ForegroundColor Red
+                $failed++
+            }
+        } catch {
+            Write-Host "ERROR: $($test.Table) - $($_.Exception.Message)" -ForegroundColor Red
+            $failed++
         }
     }
-    catch {
-        Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+
+    Write-Host "`n=== AUDIT SUMMARY ===" -ForegroundColor Cyan
+    if ($failed -eq 0) {
+        Write-Host "RESULT: ALL CROSS-USER SELECT TESTS PASSED" -ForegroundColor Green
+    } else {
+        Write-Host "RESULT: $failed TEST(S) FAILED OR COULD NOT BE VERIFIED" -ForegroundColor Red
+        exit 2
     }
 }
-
-Write-Host "`n=== AUDIT FINISHED ===" -ForegroundColor Cyan
+catch {
+    Write-Host "AUDIT ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}
+finally {
+    Write-Host "`n=== AUDIT FINISHED ===" -ForegroundColor Cyan
+}
