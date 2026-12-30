@@ -1,0 +1,11 @@
+POSTGRESQL RLS SECURITY AUDIT
+Date: 2026-12-30
+
+Test Results:
+- Profiles: REVIEW (User A can see 1 row)
+- Applications: PASS (No unauthorized rows visible)
+- Payments: PASS (No unauthorized rows visible)
+
+Note:
+Profiles result requires ownership verification.
+This is a preliminary audit, not a final security conclusion.
